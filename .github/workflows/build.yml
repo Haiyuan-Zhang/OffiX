@@ -31,6 +31,9 @@ jobs:
   build:
     name: ${{ matrix.platform }}-${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: offix
     strategy:
       fail-fast: false
       matrix:
@@ -57,6 +60,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.platform }}-${{ matrix.arch }}
+          workspaces: offix
 
       - name: Test
         run: cargo test --workspace
@@ -82,8 +86,8 @@ jobs:
         with:
           name: OffiX-${{ matrix.platform }}-${{ matrix.arch }}
           path: |
-            dist/*.tar.gz
-            dist/*.zip
+            offix/dist/*.tar.gz
+            offix/dist/*.zip
           if-no-files-found: error
           retention-days: 30
 

@@ -1,12 +1,15 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/app-core",
     "crates/action-plan",
     "crates/credential-store",
     "crates/privacy-policy",
     "crates/model-router",
     "crates/task-engine",
     "crates/diagnostics",
+    "crates/local-api",
+    "apps/agent",
 ]
 
 [workspace.package]

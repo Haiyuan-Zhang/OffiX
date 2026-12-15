@@ -30,7 +30,7 @@ if [ -f "$PID_FILE" ]; then
       sleep 0.2
     done
     kill -9 "$PID" 2>/dev/null || true
-    echo "已停止 Agent（pid $PID）"
+    echo "已停止 Agent（pid ${PID}）"
   fi
   rm -f "$PID_FILE"
 fi

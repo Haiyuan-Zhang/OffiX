@@ -6,11 +6,23 @@
 
 ## 快速开始（macOS / Linux）
 
+### 从交付包安装（推荐，无需 Rust 工具链）
+
+```bash
+tar xzf office-ai-rs-0.1.0-darwin-arm64.tar.gz
+cd office-ai-rs-0.1.0-darwin-arm64
+bash install.sh                  # 安装 + 启动 + 注册 WPS；加 --no-start 只安装
+bash uninstall.sh --stop-only    # 只停止；不带参数则卸载并注销 WPS
+```
+
+交付包自带 arm64 预编译二进制（`bin/officeai-agent-*`），顶层 `install.sh` / `uninstall.sh` 可直接运行。
+
+### 从源码开发
+
 ```bash
 cargo build --release
-bash scripts/dev.sh                 # 开发模式：数据目录 .devdata，打印监听地址
-# 或安装到用户目录并注册 WPS 插件
-bash scripts/install.sh
+bash scripts/dev.sh              # 开发模式：数据目录 .devdata，打印监听地址
+bash scripts/install.sh          # 或安装到用户目录并注册 WPS 插件
 ```
 
 打开 <http://127.0.0.1:<port>/officeai-wps/pages/sidebar/index.html> 即可使用；在 WPS 里从功能区「Office AI」打开右侧面板。

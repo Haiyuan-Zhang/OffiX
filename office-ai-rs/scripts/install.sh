@@ -35,8 +35,21 @@ done
 say() { printf '%s\n' "$*"; }
 fail() { printf '错误：%s\n' "$*" >&2; exit 1; }
 
-BIN_SRC="${REPO_DIR}/target/release/officeai-agent"
-[ -x "$BIN_SRC" ] || fail "找不到 ${BIN_SRC}，请先运行 cargo build --release"
+# 二进制来源：源码构建产物优先，其次交付包内预编译二进制（bin/）。
+BIN_SRC=""
+if [ -x "${REPO_DIR}/target/release/officeai-agent" ]; then
+  BIN_SRC="${REPO_DIR}/target/release/officeai-agent"
+elif [ -x "${REPO_DIR}/bin/officeai-agent" ]; then
+  BIN_SRC="${REPO_DIR}/bin/officeai-agent"
+else
+  for candidate in "${REPO_DIR}"/bin/officeai-agent-*; do
+    if [ -x "$candidate" ]; then
+      BIN_SRC="$candidate"
+      break
+    fi
+  done
+fi
+[ -n "$BIN_SRC" ] || fail "找不到 officeai-agent：请先 cargo build --release，或使用含 bin/ 的交付包"
 
 mkdir -p "$PREFIX/bin" "$PREFIX/addins" "$ROOT/gateway" "$ROOT/agent"
 cp "$BIN_SRC" "$PREFIX/bin/officeai-agent"

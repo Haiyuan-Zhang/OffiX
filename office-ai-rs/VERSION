@@ -1,0 +1,8 @@
+version=0.1.0
+os=darwin
+arch=arm64
+mode=release
+build_date=2026-12-15
+login=removed
+agent=rust
+protocol=1

@@ -1,30 +1,54 @@
-# OffiX（Rust 跨平台版，无登录）
+# OffiX
 
-用 Rust 重写的办公软件 AI 助手：在 WPS / Microsoft Office 内提供任务窗格，本地 Agent 负责模型调用、工具、技能与文档写回。**登录功能已整体移除** —— 没有账号、没有云端鉴权、没有设备身份、没有积分/订阅接口；模型服务在本机配置，API Key 存系统凭据库。
+OffiX 是一个本地优先的办公 AI 助手：在 WPS 或 Microsoft Office 里打开右侧任务窗格，就能让模型理解当前文档/选区、生成内容、分析表格，并在你确认后把修改写回文档。
 
-本项目架构遵循仓库根目录的 `office-ai-cross-platform-design.md`：共享 UI、宿主适配器分离、本地回环服务、结构化 Action Plan、Provider 抽象。
+- **无需登录**：没有账号、云端鉴权、设备绑定或订阅接口；装好即用。
+- **本地优先**：Agent 只监听 `127.0.0.1`，模型服务由你自己配置（云端 API 或本地 Ollama）。
+- **写回需确认**：模型不能直接改文档，所有写入先形成结构化「修改方案」，预览确认后才执行。
+- **双办公宿主**：WPS JS 加载项 + Microsoft Office.js 加载项共用同一套任务窗格。
 
-## 安装包
+## 功能
 
-GitHub Actions 按 push/tag 自动构建 4 个安装包（见 `.github/workflows/build.yml`）：
+| 能力 | 说明 |
+|---|---|
+| 文档理解 | 读取当前文档名/路径、选区文字、Excel 选区地址与值、幻灯片文本 |
+| 内容生成 | 总结、改写、扩写、翻译、公文风格转换等 |
+| 表格分析 | 解释公式、整理区域数据、生成公式与格式建议 |
+| 写回文档 | 替换选区、插入文本、写单元格范围/公式/格式、写幻灯片文本与备注（按宿主能力） |
+| 修改方案 | 结构化 Action Plan，逐条预览、校验、确认后执行，带审计记录 |
+| 技能 | `SKILL.md` 技能包，按需激活；内置「文字文档助手」示例 |
+| 多模型 | OpenAI 兼容接口、Ollama、本地模拟；API Key 存系统凭据库 |
 
-| 平台 | 架构 | 产物 |
-|---|---|---|
-| macOS | arm64 | `OffiX-<ver>-macos-arm64.tar.gz` |
-| macOS | x64 (Intel) | `OffiX-<ver>-macos-x64.tar.gz` |
-| Windows | x64 | `OffiX-<ver>-windows-x64.zip` |
-| Windows | arm64 | `OffiX-<ver>-windows-arm64.zip` |
+## 系统要求
 
-推送 `v*` tag 时会自动创建 GitHub Release 并附上 4 个包；普通 push 可在 Actions 的 Artifacts 中下载。
+- macOS 12+（Apple Silicon / Intel），或 Windows 10/11（x64 / ARM64）。
+- WPS Office 或 Microsoft Office（可选，用于任务窗格与文档写回）。
+- 模型服务：任选其一——OpenAI 兼容云端 API、本机 Ollama、或内置离线模拟模型。
 
-### macOS / Linux
+## 安装
+
+安装包由 GitHub Actions 自动构建，共四个：
+
+```
+OffiX-<版本>-macos-arm64.tar.gz
+OffiX-<版本>-macos-x64.tar.gz
+OffiX-<版本>-windows-x64.zip
+OffiX-<版本>-windows-arm64.zip
+```
+
+推送 `v*` tag 会生成 GitHub Release；日常构建可在 Actions 的 Artifacts 中下载。
+
+### macOS
 
 ```bash
 tar xzf OffiX-0.1.0-macos-arm64.tar.gz
 cd OffiX-0.1.0-macos-arm64
-bash install.sh                  # 安装 + 启动 + 注册 WPS；加 --no-start 只安装
-bash uninstall.sh --stop-only    # 只停止；不带参数则卸载并注销 WPS
+bash install.sh                 # 安装 + 启动 + 注册 WPS 插件
+bash install.sh --no-start      # 只安装，稍后手动启动
+bash install.sh --port 25682    # 指定端口
 ```
+
+安装位置：程序 `~/.local/share/offix`，数据 `~/.offix/local`。
 
 ### Windows
 
@@ -32,62 +56,162 @@ bash uninstall.sh --stop-only    # 只停止；不带参数则卸载并注销 WP
 Expand-Archive OffiX-0.1.0-windows-x64.zip -DestinationPath .
 cd OffiX-0.1.0-windows-x64
 powershell -ExecutionPolicy Bypass -File install.ps1
-powershell -ExecutionPolicy Bypass -File uninstall.ps1 -StopOnly
 ```
 
-安装到 `%LOCALAPPDATA%\OffiX`，数据在 `%USERPROFILE%\.offix\local`；无需管理员权限。
+安装位置：程序 `%LOCALAPPDATA%\OffiX`，数据 `%USERPROFILE%\.offix\local`；无需管理员权限。
 
-### 从源码开发
+### 安装包内容
+
+```text
+install.sh / install.ps1        安装入口
+uninstall.sh / uninstall.ps1    卸载入口
+bin/offix-agent                 Agent 可执行文件
+addins/wps/                     WPS 任务窗格与 Office.js 加载项
+skills/                         示例技能
+scripts/                        WPS 注册脚本
+docs/                           架构、接口、兼容性等文档
+VERSION                         版本与平台信息
+```
+
+## 首次使用
+
+1. **打开任务窗格**
+   - WPS：功能区「OffiX」→「右侧面板」。
+   - Office：sideload `addins/wps/office/manifest.xml`（安装脚本已把端口写入清单），从「AI 助手」按钮打开。
+   - 也可以直接在浏览器打开 `http://127.0.0.1:<端口>/offix-wps/pages/sidebar/index.html`。
+2. **配置模型**：切到「模型」页 →「添加模型服务」，填写名称、类型、Base URL、API Key 与模型名 →「设为当前」。
+3. **开始对话**：在输入框描述要做的事，例如：
+   - 「总结当前选区」
+   - 「把这段改成正式公文风格」
+   - 「解释这个公式并给出等价写法」
+   - 「把 A1:C10 的数据整理成三列表格」
+4. **确认写回**：AI 给出「修改方案」卡片，逐条查看后点「应用修改」；不确认就不会改动文档。
+
+端口写在 `~/.offix/local/gateway/gateway.port`（Windows 为 `%USERPROFILE%\.offix\local\gateway\gateway.port`）。
+
+## 配置模型服务
+
+「模型」页支持三种类型：
+
+| 类型 | Base URL 示例 | 说明 |
+|---|---|---|
+| OpenAI 兼容 | `https://api.deepseek.com/v1` | 任何 `/chat/completions` 兼容服务；模型名如 `deepseek-chat` |
+| Ollama | `http://127.0.0.1:11434` | 本机模型，如 `qwen2.5:7b` |
+| 本地模拟 | — | 离线演示，无需密钥 |
+
+- API Key 只写入系统凭据库（macOS Keychain / Windows 凭据管理器），不可用时回退到 `~/.offix/local/agent/credentials/` 下的 AES-GCM 加密文件，不会出现在配置或日志里。
+- 每个服务可「测试」健康状态；可单独开关某个模型。
+- 勾选设置里的 **local-only** 后，服务端会拒绝任何非回环/非私网的模型地址（适合只连本机 Ollama）。
+
+## 文档写回规则
+
+写入必须经过 Action Plan，支持的操作：
+
+| 操作 | 适用宿主 |
+|---|---|
+| `replace-text` 替换选区 | WPS 文字 / Word |
+| `insert-text` 插入文本 | WPS 文字 / Word |
+| `set-range-values` 写单元格区域 | WPS 表格 / Excel |
+| `set-formula` 写公式 | WPS 表格 / Excel |
+| `set-cell-format` 粗体/字号/数字格式 | WPS 表格 / Excel |
+| `set-slide-text` 写幻灯片文本 | WPS 演示（Office 需 PowerPointApi 1.3+） |
+| `set-speaker-notes` 写演讲备注 | WPS 演示（Office 同上） |
+
+限制：单次最多 500 个操作、文本 200KB、20 万单元格；地址必须是 `A1` 或 `A1:B20`。任何一项不合规，方案会被拒绝并说明原因。
+
+## 技能
+
+技能是带 YAML frontmatter 的 `SKILL.md` 目录，放在 `~/.offix/local/agent/skills/<name>/`：
+
+```markdown
+---
+name: my-skill
+description: 一句话说明适用场景
+required-tools: [read, host_jsa_exec]
+display_name: 我的技能
+summary: 列表里显示的一句话
+---
+正文：模型激活该技能后看到的操作说明。
+```
+
+在任务窗格「技能」页启用/停用；技能只在被激活时进入上下文。内置示例 `wps-word-helper` 演示了 WPS 文字文档的 ES5 JSA 写法。
+
+## 卸载
+
+```bash
+bash uninstall.sh              # 停止、注销 WPS 插件、删除程序（询问是否删数据）
+bash uninstall.sh --stop-only  # 只停止 Agent，保留全部数据
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File uninstall.ps1 -StopOnly
+powershell -ExecutionPolicy Bypass -File uninstall.ps1              # 卸载程序，保留数据
+powershell -ExecutionPolicy Bypass -File uninstall.ps1 -PurgeData   # 连数据一起删除
+```
+
+## 从源码构建
 
 ```bash
 cargo build --release
-bash scripts/dev.sh              # 开发模式：数据目录 .devdata，打印监听地址
-bash scripts/install.sh          # 或安装到用户目录并注册 WPS 插件
+bash scripts/dev.sh              # 开发运行，数据目录 .devdata
+bash scripts/install.sh          # 安装到用户目录并注册 WPS
+cargo test                       # 单元测试
+bash scripts/e2e.sh              # 端到端：健康检查、会话、流式、工具、Action Plan
+bash scripts/package.sh          # 本机打包（Windows 用 scripts/package.ps1）
 ```
 
-打开 <http://127.0.0.1:<port>/offix-wps/pages/sidebar/index.html> 即可使用；在 WPS 里从功能区「OffiX」打开右侧面板。
+## 目录与数据
 
-## 组成
-
-| 目录 | 作用 |
+| 路径 | 内容 |
 |---|---|
-| `apps/agent` | `offix-agent` 二进制：解析参数、绑定回环端口、写端口文件、启动 HTTP 服务 |
-| `crates/local-api` | `POST /interact` JSON-RPC + SSE、`/v1/*` REST、静态托管插件 |
-| `crates/app-core` | 配置、路径、会话、Provider、凭据、技能、工具、Agent 循环、审计 |
-| `crates/model-router` | OpenAI 兼容 / Ollama / Mock 三种 Provider，统一流式增量 |
-| `crates/action-plan` | Action Plan Schema、校验、预览（前后端共用） |
-| `crates/credential-store` | 系统钥匙串优先，AES-GCM 加密文件兜底 |
-| `crates/privacy-policy` | local-only 出站管控、上下文裁剪、日志脱敏 |
-| `crates/task-engine` | 任务状态机与取消 |
-| `crates/diagnostics` | 滚动 JSON 日志、诊断报告、apply-trace |
-| `addins/wps` | WPS JS 加载项（任务窗格、ribbon、宿主适配器）与 Office.js 入口 |
-| `skills/` | 示例技能（`SKILL.md`） |
-| `scripts/` | 安装 / 卸载 / WPS 注册 / 开发运行 |
+| `~/.offix/local/gateway/` | `gateway.yaml`、端口文件、Agent 进程信息 |
+| `~/.offix/local/agent/` | 配置、会话、技能、凭据、日志、审计、工作区 |
+| `~/.offix/local/agent/sessions/` | 每个会话一个 JSON |
+| `~/.offix/local/agent/logs/` | 按日滚动的 JSON 日志（默认保留 14 天） |
+| `~/.offix/local/agent/audit/` | 修改方案与工具调用审计 |
+| `~/.offix/local/agent/workspace/` | 文件工具的默认围栏目录 |
 
-## 核心设计
+`gateway.yaml` 常用项：
 
-1. **无登录**：不存在 `/api/v1/auth/*`、SSO、设备绑定、积分/订阅/增长接口。启动即用，插件通过 `/v1/bootstrap` 获取本次运行的本地令牌。
-2. **本地优先**：默认只监听 `127.0.0.1`；`local-only` 模式在服务端拒绝任何非回环/非私网 Provider，不只是隐藏 UI 选项。
-3. **写回需确认**：模型不能直接改文档，必须调用 `propose_action_plan`；服务端与插件端各自校验 Schema，用户在任务窗格预览后点击「应用修改」才写回。
-4. **宿主适配分离**：`HostAdapter` 接口由 `host-wps.js` 与 `host-office.js` 实现，业务代码不直接触碰 `Application` 或 `Office.context`。
-5. **能力分级**：读选区、写选区、表格范围、幻灯片文本、演讲备注、批注/修订、宿主脚本；Office.js 侧未验证的能力明确报错，不静默模拟成功。
-
-## 验证
-
-```bash
-cargo test                 # 单元测试：配置、Action Plan、Provider、会话、凭据、策略
-bash scripts/e2e.sh        # 端到端：启动 Agent → 会话 → 流式对话 → 工具 → Action Plan
+```yaml
+http:
+  bind: "127.0.0.1"
+  bodyLimitBytes: 8388608
+logging:
+  level: info
+  retentionDays: 14
+agentLoop:
+  maxIterations: 40
+privacy:
+  localOnly: false        # true = 禁止访问公网模型
+permissions:
+  mode: bypassPermissions # 或 default（写操作逐次确认）、readOnly、plan
 ```
+
+修改后重启 Agent 生效。
+
+## 故障排查
+
+| 现象 | 处理 |
+|---|---|
+| 任务窗格显示「未连接本地 Agent」 | 确认 `offix-agent` 在运行；执行 `bash install.sh`；或手动 `~/.local/share/offix/bin/offix-agent --root ~/.offix/local` |
+| WPS 里看不到「OffiX」标签 | 重新执行 `bash scripts/register-wps.sh --port <端口>`（Windows 用 `register-wps.ps1`），然后重启 WPS |
+| 模型不可用 | 「模型」页点「测试」查看错误；检查 Base URL、密钥、模型名；local-only 模式下公网地址会被拒绝 |
+| 文档写回失败 | 查看方案卡片里的错误；Office 的 PowerPoint 写回需要较新 API，可改用 WPS 或文件级处理 |
+| 端口冲突 | 用 `--port` 指定端口重装，或查看 `gateway.port` 实际端口 |
+| 查看日志 | `~/.offix/local/agent/logs/`；任务窗格「诊断」页可直接看状态与日志末尾 |
+
+## 安全与隐私
+
+- Agent 只监听回环地址；每次运行生成随机令牌，插件通过同源 `/v1/bootstrap` 获取。
+- 只允许同源页面调用；跨源请求被拒绝。
+- `local-only` 在服务端拦截公网模型地址，不只是隐藏选项。
+- 模型密钥存系统凭据库；日志只记录方法名、耗时与错误码，不记录文档内容。
+- 所有文档写入都经过 Action Plan 校验与确认，并留有审计记录。
 
 ## 文档
 
-- `docs/architecture.md` — 组件与数据流
-- `docs/api-contracts.md` — `/interact` 方法表与帧格式、`/v1/*`
-- `docs/no-login-removal.md` — 去登录的改动清单与兼容性说明
-- `docs/compatibility-matrix.md` — 平台 / 宿主能力矩阵与验证状态
-
-## 已知边界
-
-- 本机仅实测 macOS arm64；Windows/Linux 目标已按 `cfg` 与脚本预留，未在真机验证。
-- WPS for Mac 的 JS 加载项 API 覆盖需逐版本实测；不可用能力在矩阵中标为 `limited` / `file-mode`。
-- 复杂排版、修订接受/拒绝、整套 PPT 生成仍属后续阶段；当前提供选区读写、Action Plan 写回、文档文字提取与宿主脚本通道。
+- `docs/architecture.md` — 组件、数据流与扩展点
+- `docs/api-contracts.md` — `/interact` 方法表、SSE 帧、`/v1` 接口、Action Plan Schema
+- `docs/no-login-removal.md` — 无登录设计说明
+- `docs/compatibility-matrix.md` — 平台/宿主能力矩阵与验证状态

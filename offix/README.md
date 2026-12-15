@@ -2,7 +2,7 @@
 
 用 Rust 重写的办公软件 AI 助手：在 WPS / Microsoft Office 内提供任务窗格，本地 Agent 负责模型调用、工具、技能与文档写回。**登录功能已整体移除** —— 没有账号、没有云端鉴权、没有设备身份、没有积分/订阅接口；模型服务在本机配置，API Key 存系统凭据库。
 
-本仓库是对 `本地参考包`（OfficeAI 1.0.1.5 release 分发包）的分析工程结果与重新实现，架构遵循 `../office-ai-cross-platform-design.md`：共享 UI、宿主适配器分离、本地回环服务、结构化 Action Plan、Provider 抽象。
+本项目架构遵循仓库根目录的 `office-ai-cross-platform-design.md`：共享 UI、宿主适配器分离、本地回环服务、结构化 Action Plan、Provider 抽象。
 
 ## 安装包
 
@@ -83,7 +83,6 @@ bash scripts/e2e.sh        # 端到端：启动 Agent → 会话 → 流式对�
 
 - `docs/architecture.md` — 组件与数据流
 - `docs/api-contracts.md` — `/interact` 方法表与帧格式、`/v1/*`
-- `docs/reverse-engineering.md` — 对 外部参考包的分析结论（协议、配置、插件、目录）
 - `docs/no-login-removal.md` — 去登录的改动清单与兼容性说明
 - `docs/compatibility-matrix.md` — 平台 / 宿主能力矩阵与验证状态
 

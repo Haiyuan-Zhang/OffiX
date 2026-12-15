@@ -1,0 +1,14 @@
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="ribbon.OnAddinLoad">
+  <ribbon startFromScratch="false">
+    <tabs>
+      <tab id="officeAiTab" label="Office AI" getLabel="ribbon.GetTabLabel">
+        <group id="officeAiGroup" label="AI 助手">
+          <button id="btnSession" label="右侧面板" onAction="ribbon.OnAction" getImage="ribbon.GetImage" size="large"/>
+          <separator id="officeAiSep"/>
+          <button id="btnSetting" label="设置" onAction="ribbon.OnAction" getImage="ribbon.GetImage" size="large"/>
+          <button id="btnDiagnosticLog" label="诊断日志" onAction="ribbon.OnAction" getImage="ribbon.GetImage" size="large"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

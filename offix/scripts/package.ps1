@@ -27,6 +27,15 @@ try {
     default { "x64" }
   }
 
+  # README lives at the repository root (one level above the project dir).
+  $readme = Join-Path $root "README.md"
+  if (-not (Test-Path $readme)) {
+    $readme = Join-Path (Split-Path -Parent $root) "README.md"
+  }
+  if (-not (Test-Path $readme)) {
+    throw "README.md not found"
+  }
+
   $bin = "target\release\offix-agent.exe"
   if (-not (Test-Path $bin)) {
     $candidate = Get-ChildItem -Path "bin" -Filter "offix-agent*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -44,7 +53,8 @@ try {
   New-Item -ItemType Directory -Force -Path (Join-Path $stage "skills") | Out-Null
 
   Copy-Item $bin (Join-Path $stage "bin\offix-agent.exe")
-  Copy-Item install.ps1, uninstall.ps1, VERSION, README.md $stage
+  Copy-Item install.ps1, uninstall.ps1, VERSION $stage
+  Copy-Item $readme (Join-Path $stage "README.md")
   Copy-Item -Recurse addins (Join-Path $stage "addins")
   Copy-Item -Recurse docs (Join-Path $stage "docs")
   Copy-Item -Recurse (Join-Path "skills" "*") (Join-Path $stage "skills")

@@ -13,6 +13,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# README lives at the repository root (one level above the project dir).
+README_SRC="${ROOT}/README.md"
+[ -f "$README_SRC" ] || README_SRC="${ROOT}/../README.md"
+[ -f "$README_SRC" ] || {
+  echo "错误：找不到 README.md" >&2
+  exit 1
+}
+
 VERSION="$(sed -n 's/^version=//p' VERSION | head -1)"
 VERSION="${VERSION:-0.1.0}"
 
@@ -53,7 +61,8 @@ mkdir -p "$STAGE/bin" "$STAGE/scripts" "$STAGE/skills"
 cp "$BIN" "$STAGE/bin/offix-agent"
 chmod 0755 "$STAGE/bin/offix-agent"
 
-cp install.sh uninstall.sh VERSION README.md "$STAGE/"
+cp install.sh uninstall.sh VERSION "$STAGE/"
+cp "$README_SRC" "$STAGE/README.md"
 chmod 0755 "$STAGE/install.sh" "$STAGE/uninstall.sh"
 
 cp -R addins "$STAGE/addins"

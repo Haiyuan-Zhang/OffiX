@@ -152,6 +152,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1 -PurgeData   # 连数据�
 ## 从源码构建
 
 ```bash
+cd offix
 cargo build --release
 bash scripts/dev.sh              # 开发运行，数据目录 .devdata
 bash scripts/install.sh          # 安装到用户目录并注册 WPS
@@ -211,7 +212,7 @@ permissions:
 
 ## 文档
 
-- `docs/architecture.md` — 组件、数据流与扩展点
-- `docs/api-contracts.md` — `/interact` 方法表、SSE 帧、`/v1` 接口、Action Plan Schema
-- `docs/no-login-removal.md` — 无登录设计说明
-- `docs/compatibility-matrix.md` — 平台/宿主能力矩阵与验证状态
+- `offix/docs/architecture.md` — 组件、数据流与扩展点
+- `offix/docs/api-contracts.md` — `/interact` 方法表、SSE 帧、`/v1` 接口、Action Plan Schema
+- `offix/docs/no-login-removal.md` — 无登录设计说明
+- `offix/docs/compatibility-matrix.md` — 平台/宿主能力矩阵与验证状态

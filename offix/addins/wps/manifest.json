@@ -1,0 +1,23 @@
+{
+  "buildId": "offix-0.1.0",
+  "edition": "local",
+  "version": "0.1.0",
+  "name": "offix",
+  "displayName": "OffiX 助手（本地版）",
+  "login": "removed",
+  "capabilities": {
+    "wps": ["writer", "spreadsheet", "presentation"],
+    "office": ["word", "excel", "powerpoint"]
+  },
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-15",
+      "items": [
+        "Rust 重写的跨平台本地 Agent：JSON-RPC + SSE、Provider 抽象、skills、Action Plan",
+        "移除全部登录/云端鉴权：无 /auth/*、无设备身份、无积分与订阅接口",
+        "WPS JS 加载项 + Office.js 加载项共用任务窗格"
+      ]
+    }
+  ]
+}

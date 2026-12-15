@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OffiX 助手</title>
+  <link rel="stylesheet" href="/offix-wps/assets/app.css" />
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">AI</span><span>OffiX</span></div>
+    <div id="conn-status" class="status bad">正在连接…</div>
+    <button id="new-session" class="ghost small" title="新会话">＋</button>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="chat">对话</button>
+    <button class="tab" data-tab="models">模型</button>
+    <button class="tab" data-tab="skills">技能</button>
+    <button class="tab" data-tab="diag">诊断</button>
+  </nav>
+
+  <main>
+    <section id="view-chat" class="view active">
+      <div id="model-line" class="model-line"></div>
+      <div id="messages" class="messages"></div>
+      <div class="composer">
+        <textarea id="input" rows="3" placeholder="描述你要做的事，例如：总结当前选区 / 改写这段文字（⌘/Ctrl+Enter 发送）"></textarea>
+        <div class="composer-actions">
+          <button id="send" class="primary">发送</button>
+          <button id="stop" class="ghost" hidden>停止</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-models" class="view">
+      <p class="hint">模型服务完全在本机管理：API Key 存入系统凭据库。登录功能已移除。</p>
+      <div id="providers" class="providers"></div>
+    </section>
+
+    <section id="view-skills" class="view">
+      <div id="skills" class="skills"></div>
+    </section>
+
+    <section id="view-diag" class="view">
+      <h4>运行状态</h4>
+      <pre id="diag-status" class="code"></pre>
+      <h4>日志（末尾）</h4>
+      <pre id="diag-log" class="code"></pre>
+    </section>
+  </main>
+
+  <script src="/offix-wps/assets/agent-client.js"></script>
+  <script src="/offix-wps/assets/host-office.js"></script>
+  <script src="/offix-wps/assets/ui.js"></script>
+</body>
+</html>

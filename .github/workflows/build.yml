@@ -1,10 +1,11 @@
 name: build
 
 # 四平台安装包：
-#   macOS arm64 (macos-14) / macOS x64 (macos-13)
+#   macOS arm64 (macos-15) / macOS x64 (macos-15-intel)
 #   Windows x64 (windows-2022) / Windows arm64 (windows-11-arm)
 #
 # 说明：
+# - macos-14 / macos-13 已从 GitHub 托管镜像列表中下线，改用 macos-15 与 macos-15-intel。
 # - windows-11-arm 是 GitHub 公共预览 ARM64 runner；若组织/仓库不可用，
 #   可改为 windows-2022 + `rustup target add aarch64-pc-windows-msvc` 交叉编译
 #   （需要 VS 2022 的 ARM64 生成工具）。
@@ -38,10 +39,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             platform: macos
             arch: arm64
-          - os: macos-13
+          - os: macos-15-intel
             platform: macos
             arch: x64
           - os: windows-2022

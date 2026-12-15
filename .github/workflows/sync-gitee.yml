@@ -1,0 +1,61 @@
+name: sync-gitee
+
+# 将本仓库镜像推送到 Gitee（每次 main 分支推送或 v* tag 推送后触发）。
+#
+# 一次性配置：
+# 1. Gitee「设置 → 私人令牌」新建令牌，权限勾选 projects；
+# 2. GitHub 仓库 Settings → Secrets and variables → Actions → New repository secret，
+#    名称 GITEE_TOKEN，值为上一步的令牌；
+# 3. 未配置令牌时本工作流会跳过，不会把 CI 标红。
+#
+# 说明：Gitee 仓库会被强制覆盖为与 GitHub 一致（含分支删除与 tag）。
+# 若 Gitee 默认分支不是 main，需在 Gitee 仓库「管理 → 仓库设置」里改过来。
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-gitee
+  cancel-in-progress: true
+
+jobs:
+  mirror:
+    name: mirror-to-gitee
+    runs-on: ubuntu-latest
+    env:
+      GITEE_REPO: gitee.com/haiyuanzhang/OffiX.git
+      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+    steps:
+      - name: Check token
+        id: check
+        run: |
+          if [ -z "${GITEE_TOKEN}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=跳过 Gitee 同步::未配置 GITEE_TOKEN secret"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.check.outputs.skip == 'false'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push mirror
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin
+          git remote add gitee "https://oauth2:${GITEE_TOKEN}@${GITEE_REPO}"
+          git push --prune gitee \
+            "+refs/remotes/origin/*:refs/heads/*" \
+            "+refs/tags/*:refs/tags/*"
+          echo "已同步到 Gitee：$(git rev-parse --short HEAD)"

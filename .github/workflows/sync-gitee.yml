@@ -16,6 +16,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      sync_release_tag:
+        description: "额外把该 tag 的 GitHub Release 同步到 Gitee（可留空，仅同步代码）"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -59,3 +64,42 @@ jobs:
             "+refs/remotes/origin/*:refs/heads/*" \
             "+refs/tags/*:refs/tags/*"
           echo "已同步到 Gitee：$(git rev-parse --short HEAD)"
+
+  release:
+    name: sync-release-to-gitee
+    needs: mirror
+    if: github.event_name == 'workflow_dispatch' && inputs.sync_release_tag != ''
+    runs-on: ubuntu-latest
+    env:
+      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+    steps:
+      - name: Check token
+        id: check
+        run: |
+          if [ -z "${GITEE_TOKEN}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=跳过 Gitee Release 同步::未配置 GITEE_TOKEN secret"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.check.outputs.skip == 'false'
+        uses: actions/checkout@v4
+
+      - name: Download GitHub release assets
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.sync_release_tag }}
+        run: |
+          mkdir -p dist
+          gh release download "$TAG" --repo "${{ github.repository }}" --dir dist
+          ls -lh dist
+
+      - name: Push release to Gitee
+        if: steps.check.outputs.skip == 'false'
+        env:
+          TAG: ${{ inputs.sync_release_tag }}
+          DIST_DIR: dist
+        run: bash .github/scripts/sync-gitee-release.sh

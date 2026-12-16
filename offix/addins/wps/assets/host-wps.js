@@ -2,7 +2,19 @@
 (function (global) {
   "use strict";
 
+  function kindFromQuery() {
+    try {
+      const host = new URLSearchParams(global.location.search).get("host") || "";
+      if (host === "wps-writer" || host === "wps-spreadsheet" || host === "wps-presentation") {
+        return host;
+      }
+    } catch (e) { /* ignore */ }
+    return "";
+  }
+
   function detectKind() {
+    const fromQuery = kindFromQuery();
+    if (fromQuery) return fromQuery;
     try {
       if (typeof wps === "undefined") return "unknown";
       if (wps.WpsApplication) {
@@ -50,13 +62,33 @@
         if (this.kind === "wps-spreadsheet") {
           const sheet = app.ActiveSheet;
           ctx.active_sheet = sheet && sheet.Name;
-          ctx.document_name = app.ActiveWorkbook && app.ActiveWorkbook.Name;
-          const sel = app.Selection;
-          if (sel) {
-            ctx.selection_address = sel.Address();
-            const v = sel.Value2;
-            ctx.selection_text = Array.isArray(v) ? JSON.stringify(v) : String(v == null ? "" : v);
-          }
+          const wb = app.ActiveWorkbook;
+          ctx.document_name = wb && wb.Name;
+          try {
+            const sheets = wb.Worksheets;
+            const names = [];
+            for (let i = 1; i <= sheets.Count; i++) names.push(String(sheets.Item(i).Name));
+            ctx.sheet_names = names;
+          } catch (e) { /* ignore */ }
+          try {
+            const ur = sheet.UsedRange;
+            ctx.used_range = {
+              row: Number(ur.Row),
+              column: Number(ur.Column),
+              rows: Number(ur.Rows.Count),
+              columns: Number(ur.Columns.Count),
+            };
+          } catch (e) { /* ignore */ }
+          try {
+            const sel = app.Selection;
+            if (sel) {
+              try {
+                ctx.selection_address = sel.Address();
+              } catch (e) { /* ignore */ }
+              const v = sel.Value2;
+              ctx.selection_text = Array.isArray(v) ? JSON.stringify(v) : String(v == null ? "" : v);
+            }
+          } catch (e) { /* ignore */ }
         } else if (this.kind === "wps-presentation") {
           const pres = app.ActivePresentation;
           ctx.document_name = pres && pres.Name;

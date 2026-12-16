@@ -67,59 +67,96 @@
   function appendActionPlan(update) {
     const list = $("#messages");
     const card = el("div", "plan");
-    card.appendChild(el("div", "plan-title", "修改方案（需确认）"));
-    card.appendChild(el("div", "plan-summary", update.preview.summary || update.plan.summary));
+    const head = el("div", "plan-head");
+    const arrow = el("span", "plan-arrow", "▾");
+    const title = el("span", "plan-title", "修改方案（需确认）");
+    const statusEl = el("span", "plan-status", "待确认");
+    head.appendChild(arrow);
+    head.appendChild(title);
+    head.appendChild(statusEl);
+    card.appendChild(head);
+
+    const body = el("div", "plan-body");
+    body.appendChild(el("div", "plan-summary", update.preview.summary || update.plan.summary));
     const ul = el("ul", "plan-lines");
     (update.preview.lines || []).forEach((line) => ul.appendChild(el("li", null, line)));
-    card.appendChild(ul);
+    body.appendChild(ul);
     if (update.preview.warnings && update.preview.warnings.length) {
-      const warn = el("div", "plan-warn", update.preview.warnings.join("；"));
-      card.appendChild(warn);
+      body.appendChild(el("div", "plan-warn", update.preview.warnings.join("；")));
     }
     const actions = el("div", "plan-actions");
     const applyBtn = el("button", "primary", "应用修改");
     const cancelBtn = el("button", "ghost", "取消");
-    const resultLine = el("div", "plan-result");
     actions.appendChild(applyBtn);
     actions.appendChild(cancelBtn);
-    card.appendChild(actions);
-    card.appendChild(resultLine);
+    body.appendChild(actions);
+    card.appendChild(body);
+
+    let collapsed = false;
+    function setCollapsed(value) {
+      collapsed = !!value;
+      card.classList.toggle("collapsed", collapsed);
+      arrow.textContent = collapsed ? "▸" : "▾";
+    }
+    head.title = "点击折叠/展开修改方案";
+    head.onclick = () => setCollapsed(!collapsed);
+
     list.appendChild(card);
     list.scrollTop = list.scrollHeight;
 
-    state.actionCards.set(update.plan_id, { plan: update.plan, card, resultLine });
+    state.actionCards.set(update.plan_id, { plan: update.plan, card, statusEl });
 
     applyBtn.onclick = async () => {
       applyBtn.disabled = true;
+      cancelBtn.disabled = true;
       applyBtn.textContent = "应用中…";
+      statusEl.textContent = "应用中…";
+      statusEl.className = "plan-status";
       try {
         const plan = Object.assign({}, update.plan, { plan_id: update.plan_id });
         const res = await H.applyPlan(plan);
         res.plan_id = update.plan_id;
-        resultLine.textContent = res.applied
+        const ok = !!res.applied;
+        const message = ok
           ? "已写入 " + res.applied_operations + " 项修改"
           : "部分失败：" + (res.errors || []).join("；");
-        resultLine.className = "plan-result " + (res.applied ? "ok" : "bad");
+        statusEl.textContent = message;
+        statusEl.className = "plan-status " + (ok ? "ok" : "bad");
+        if (ok) applyBtn.textContent = "已应用";
+        else {
+          applyBtn.disabled = false;
+          cancelBtn.disabled = false;
+          applyBtn.textContent = "应用修改";
+        }
         await C.call("session/action_result", Object.assign({ session_id: state.sessionId }, res));
       } catch (e) {
-        resultLine.textContent = "应用失败：" + String(e);
-        resultLine.className = "plan-result bad";
-      } finally {
+        statusEl.textContent = "应用失败：" + String(e);
+        statusEl.className = "plan-status bad";
         applyBtn.disabled = false;
+        cancelBtn.disabled = false;
         applyBtn.textContent = "应用修改";
+      } finally {
+        setCollapsed(true);
       }
     };
     cancelBtn.onclick = async () => {
-      resultLine.textContent = "已取消";
-      resultLine.className = "plan-result";
-      await C.call("session/action_result", {
-        session_id: state.sessionId,
-        plan_id: update.plan_id,
-        applied: false,
-        applied_operations: 0,
-        message: "user cancelled",
-      });
       cancelBtn.disabled = true;
+      applyBtn.disabled = true;
+      statusEl.textContent = "已取消";
+      statusEl.className = "plan-status";
+      setCollapsed(true);
+      try {
+        await C.call("session/action_result", {
+          session_id: state.sessionId,
+          plan_id: update.plan_id,
+          applied: false,
+          applied_operations: 0,
+          message: "user cancelled",
+        });
+      } catch (e) {
+        statusEl.textContent = "已取消（同步失败）";
+        statusEl.className = "plan-status bad";
+      }
     };
   }
 
@@ -142,27 +179,37 @@
     deny.onclick = () => respond(false);
   }
 
-  async function handleClientTool(update) {
-    const chip = appendToolChip(update.tool_name, update.input);
-    chip.out.textContent = "在宿主中执行…";
+  function toolStatus(update) {
+    const name = (update && update.tool_name) || "";
+    if (name === "host_jsa_exec") return "正在读取文档数据…";
+    if (name === "propose_action_plan") return "正在生成修改方案…";
+    if (name === "list_dir" || name === "read_file" || name === "glob" || name === "grep") return "正在查阅资料…";
+    if (name === "write" || name === "edit") return "正在整理文件…";
+    if (name === "todo_write") return "正在更新任务进度…";
+    if (name === "activate_skill") return "正在加载技能…";
+    return "正在执行…";
+  }
+
+  async function handleClientTool(update, sessionId) {
+    const sid = sessionId || state.sessionId;
     try {
       const code = (update.input || {}).code || "";
       const result = await H.execScript(code);
-      chip.out.textContent = result.output;
       await C.call("session/tool_result", {
-        session_id: state.sessionId,
+        session_id: sid,
         tool_call_id: update.tool_call_id,
         ok: !!result.ok,
         output: result.output,
       });
     } catch (e) {
-      chip.out.textContent = "执行失败：" + String(e);
-      await C.call("session/tool_result", {
-        session_id: state.sessionId,
-        tool_call_id: update.tool_call_id,
-        ok: false,
-        output: String(e),
-      });
+      try {
+        await C.call("session/tool_result", {
+          session_id: sid,
+          tool_call_id: update.tool_call_id,
+          ok: false,
+          output: String(e),
+        });
+      } catch (_) { /* ignore */ }
     }
   }
 
@@ -188,7 +235,27 @@
     $("#stop").hidden = false;
     const assistant = appendMessage("assistant", "");
     let acc = "";
-    const chips = new Map();
+    let showingText = false;
+
+    function showStatus(label) {
+      showingText = false;
+      acc = "";
+      assistant.textContent = "";
+      assistant.appendChild(el("span", "muted", label));
+    }
+
+    function appendText(chunk) {
+      if (!chunk) return;
+      if (!showingText) {
+        assistant.textContent = "";
+        showingText = true;
+      }
+      acc += chunk;
+      assistant.textContent = acc;
+      assistant.parentElement.scrollIntoView({ block: "end" });
+    }
+
+    showStatus("正在处理…");
     try {
       const sessionId = await ensureSession();
       const ctx = await H.getContext().catch(() => null);
@@ -202,59 +269,57 @@
       state.abort = new AbortController();
       for await (const frame of C.frames("session/prompt", params, state.abort.signal)) {
         if (frame.error) {
-          assistant.textContent += "\n[错误] " + (frame.error.message || "unknown");
+          assistant.textContent = acc + "\n[错误] " + (frame.error.message || "unknown");
+          showingText = true;
           break;
         }
-        if (frame.method === "session/update" && frame.params && frame.params.update) {
-          const u = frame.params.update;
-          if (u.type === "agent_message_chunk") {
-            acc += (u.content && u.content.text) || u.text || "";
-            assistant.textContent = acc;
-            assistant.parentElement.scrollIntoView({ block: "end" });
-          } else if (u.type === "agent_thought_chunk") {
-            renderThought(u);
-          } else if (u.type === "tool_call" && u.status !== "requires_client") {
-            chips.set(u.tool_call_id, appendToolChip(u.tool_name, u.input));
-          } else if (u.type === "tool_call_update") {
-            const chip = chips.get(u.tool_call_id);
-            if (chip) chip.out.textContent = u.output || u.status;
-          } else if (u.type === "permission_request") {
-            appendPermission(u);
-          } else if (u.type === "action_plan") {
-            appendActionPlan(u);
-          } else if (u.type === "_error") {
-            assistant.textContent = acc + "\n[错误] " + u.message;
+        if (frame.method !== "session/update" || !frame.params || !frame.params.update) continue;
+        const update = frame.params.update;
+        if (update.type === "agent_message_chunk") {
+          appendText((update.content && update.content.text) || update.text || "");
+        } else if (update.type === "agent_thought_chunk") {
+          // 思考/推理过程不在界面显示
+        } else if (update.type === "tool_call") {
+          showStatus(toolStatus(update));
+          if (update.status === "requires_client") {
+            await handleClientTool(update, sessionId);
           }
-        }
-        if (u && u.type === "tool_call" && u.status === "requires_client") {
-          // handled below via update payload
-        }
-        const update = frame.params && frame.params.update;
-        if (update && update.type === "tool_call" && update.status === "requires_client") {
-          chips.set(update.tool_call_id, {});
-          await handleClientTool(update);
+        } else if (update.type === "tool_call_update") {
+          // 工具调用细节不显示，仅保留状态提示
+        } else if (update.type === "permission_request") {
+          appendPermission(update);
+        } else if (update.type === "action_plan") {
+          appendActionPlan(update);
+        } else if (update.type === "_error") {
+          assistant.textContent = acc + "\n[错误] " + (update.message || "unknown");
+          showingText = true;
+        } else if (update.type === "_turn_finished") {
+          const stop = update.stop_reason || "";
+          if (stop === "max_iterations") {
+            acc = "";
+            showingText = true;
+            assistant.textContent = "已达到单轮最大执行步数上限，任务尚未完成。可以回复“继续”让我接着处理。";
+          } else if (!showingText && update.assistant_text) {
+            acc = update.assistant_text;
+            showingText = true;
+            assistant.textContent = acc;
+          }
         }
       }
     } catch (e) {
-      assistant.textContent = acc + "\n[连接失败] " + String(e);
+      const aborted = e && e.name === "AbortError";
+      assistant.textContent = acc + (aborted ? "\n[已停止]" : "\n[连接失败] " + String(e));
+      showingText = true;
     } finally {
       state.streaming = false;
       state.abort = null;
       $("#send").disabled = false;
       $("#stop").hidden = true;
+      if (!showingText) {
+        const wrap = assistant.parentElement;
+        if (wrap && wrap.parentElement) wrap.parentElement.removeChild(wrap);
+      }
     }
-  }
-
-  function renderThought(update) {
-    const list = $("#messages");
-    let box = $("#thought-box");
-    if (!box) {
-      box = el("div", "thought");
-      box.id = "thought-box";
-      list.appendChild(box);
-    }
-    box.textContent += (update.content && update.content.text) || "";
-    list.scrollTop = list.scrollHeight;
   }
 
   // -------------------------------------------------------------- models ---
@@ -352,25 +417,167 @@
 
   // -------------------------------------------------------------- skills ---
 
+  const HOST_NAMES = {
+    "wps-writer": "文字",
+    "ms-word": "文字",
+    "wps-spreadsheet": "表格",
+    "ms-excel": "表格",
+    "wps-presentation": "演示",
+    "ms-powerpoint": "演示",
+  };
+
+  function currentHostKind() {
+    return (H && H.kind) || "unknown";
+  }
+
+  function hostLabel(kind) {
+    return HOST_NAMES[kind] || "通用";
+  }
+
+  function terminalLabel(term) {
+    const t = String(term || "").toLowerCase();
+    if (t.indexOf("excel") >= 0 || t.indexOf("spreadsheet") >= 0 || t.indexOf("sheet") >= 0 || t === "et" || t.indexOf("表格") >= 0) return "表格";
+    if (t.indexOf("ppt") >= 0 || t.indexOf("powerpoint") >= 0 || t.indexOf("presentation") >= 0 || t.indexOf("slide") >= 0 || t === "wpp" || t.indexOf("演示") >= 0) return "演示";
+    if (t.indexOf("word") >= 0 || t.indexOf("writer") >= 0 || t.indexOf("文字") >= 0 || t.indexOf("文档") >= 0) return "文字";
+    return term;
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("读取文件失败"));
+      reader.onload = () => {
+        const bytes = new Uint8Array(reader.result);
+        let binary = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        resolve(btoa(binary));
+      };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  async function installSkillFile(file, replace) {
+    const b64 = await fileToBase64(file);
+    return C.call("skill/upload", {
+      filename: file.name,
+      content_base64: b64,
+      replace: !!replace,
+    });
+  }
+
+  async function uploadSkill() {
+    const input = $("#skill-file");
+    const msg = $("#skill-upload-msg");
+    const btn = $("#skill-upload-btn");
+    const file = input.files && input.files[0];
+    if (!file) {
+      msg.className = "muted bad-text";
+      msg.textContent = "请先选择技能文件（SKILL.md 或 .zip 技能包）";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      msg.className = "muted bad-text";
+      msg.textContent = "技能文件过大，最大 5 MB";
+      return;
+    }
+    btn.disabled = true;
+    msg.className = "muted";
+    msg.textContent = "正在安装…";
+    try {
+      let res;
+      try {
+        res = await installSkillFile(file, false);
+      } catch (e) {
+        if (/already exists/i.test(String(e && e.message ? e.message : e))) {
+          if (!confirm("同名技能已存在，是否覆盖安装？")) {
+            msg.className = "muted";
+            msg.textContent = "已取消安装";
+            return;
+          }
+          res = await installSkillFile(file, true);
+        } else {
+          throw e;
+        }
+      }
+      const skill = (res && res.skill) || {};
+      input.value = "";
+      msg.className = "muted ok-text";
+      msg.textContent = "已安装并启用技能：" + (skill.display_name || skill.name || file.name);
+      await loadSkills();
+    } catch (e) {
+      msg.className = "muted bad-text";
+      msg.textContent = "安装失败：" + (e && e.message ? e.message : String(e));
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function loadSkills() {
     const box = $("#skills");
+    const summary = $("#skills-summary");
+    const hostKind = currentHostKind();
+    const hostNode = $("#skills-host");
+    if (hostNode) hostNode.textContent = hostLabel(hostKind);
     box.innerHTML = "";
     try {
-      const res = await C.call("skill/catalog", {});
-      (res.skills || []).forEach((s) => {
+      const res = await C.call("skill/catalog", { host_kind: hostKind });
+      const list = res.skills || [];
+      const enabledCount = list.filter((s) => s.source === "local").length;
+      summary.textContent = list.length
+        ? "当前宿主适用技能 " + list.length + " 个，已启用 " + enabledCount + " 个（已启用技能自动加入对话上下文）"
+        : "";
+      list.forEach((s) => {
         const card = el("div", "skill");
-        card.appendChild(el("strong", null, s.display_name || s.name));
+        const enabled = s.source === "local";
+        const title = s.display_name || s.name;
+        const head = el("div", "skill-head");
+        head.appendChild(el("strong", null, title));
+        head.appendChild(el("span", "tag " + (enabled ? "on" : "off"), enabled ? "● 已启用" : "○ 已停用"));
+        const terms = (s.terminals || []).map(terminalLabel);
+        head.appendChild(el("span", "tag", terms.length ? "适用：" + terms.join("、") : "通用"));
+        card.appendChild(head);
         card.appendChild(el("div", "muted", s.summary || s.description));
-        const toggle = el("button", "ghost", "启用/停用");
+        card.appendChild(el("div", "muted skill-state-line",
+          enabled ? "状态：已启用，会自动加载到当前对话上下文" : "状态：已停用，不会加载到对话上下文"));
+        const actions = el("div", "skill-actions");
+        const toggle = el("button", enabled ? "ghost" : "primary", enabled ? "停用" : "启用");
+        const msg = $("#skill-upload-msg");
         toggle.onclick = async () => {
-          await C.call("skill/toggle", { name: s.name, enabled: s.source !== "local" });
-          loadSkills();
+          toggle.disabled = true;
+          try {
+            await C.call("skill/toggle", { name: s.name, enabled: !enabled });
+            if (msg) {
+              msg.className = "muted ok-text";
+              msg.textContent = enabled
+                ? "已停用技能：" + title + "（不再加载到对话上下文）"
+                : "已启用技能：" + title + "（会自动加载到当前宿主对话上下文）";
+            }
+            await loadSkills();
+          } catch (e) {
+            toggle.disabled = false;
+            if (msg) {
+              msg.className = "muted bad-text";
+              msg.textContent = "操作失败：" + (e && e.message ? e.message : String(e));
+            }
+          }
         };
-        card.appendChild(toggle);
+        actions.appendChild(toggle);
+        const del = el("button", "ghost danger", "删除");
+        del.onclick = async () => {
+          if (!confirm("删除技能 " + title + "？")) return;
+          await C.call("skill/delete", { name: s.name });
+          await loadSkills();
+        };
+        actions.appendChild(del);
+        card.appendChild(actions);
         box.appendChild(card);
       });
-      if (!(res.skills || []).length) {
-        box.appendChild(el("div", "muted", "还没有安装技能。把技能包放到数据目录 skills/ 下，或使用命令行导入。"));
+      if (!list.length) {
+        box.appendChild(el("div", "muted",
+          "当前宿主（" + hostLabel(hostKind) + "）还没有适用的技能。可上传 .md 或 .zip 技能文件安装。"));
       }
     } catch (e) {
       box.appendChild(el("div", "muted", "读取失败：" + e));
@@ -402,6 +609,13 @@
     $("#input").addEventListener("keydown", (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") send($("#input").value);
     });
+    $("#skill-upload-btn").onclick = uploadSkill;
+    $("#skill-file").onchange = () => {
+      const msg = $("#skill-upload-msg");
+      const f = $("#skill-file").files && $("#skill-file").files[0];
+      msg.className = "muted";
+      msg.textContent = f ? "已选择：" + f.name + "，点击“上传安装”" : "支持上传 SKILL.md 文件，或包含 SKILL.md 的 .zip 技能包。";
+    };
     $("#new-session").onclick = async () => {
       state.sessionId = null;
       await ensureSession(true);

@@ -16,6 +16,19 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
 
+fn with_host_tool_hint(output: String) -> String {
+    if output.contains("timed out")
+        || output.contains("脚本错误")
+        || output.contains("执行失败")
+    {
+        format!(
+            "{output}\n提示：不要原样重试。读取表格请一次性用 Range(\"A1:D278\").Value2 整块取值后在 JS 内处理，避免逐格 Range/Cells 循环；Range.Text 在多格区域可能返回 null，不要按二维数组索引；ws.Cells(r,c) 不是函数，应使用 ws.Cells.Item(r,c) 或 Range 地址。"
+        )
+    } else {
+        output
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HostContext {
     #[serde(default)]
@@ -36,6 +49,22 @@ pub struct HostContext {
     pub slide_index: Option<i64>,
     #[serde(default)]
     pub capabilities: Option<serde_json::Value>,
+    #[serde(default)]
+    pub sheet_names: Vec<String>,
+    #[serde(default)]
+    pub used_range: Option<UsedRange>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UsedRange {
+    #[serde(default)]
+    pub row: i64,
+    #[serde(default)]
+    pub column: i64,
+    #[serde(default)]
+    pub rows: i64,
+    #[serde(default)]
+    pub columns: i64,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -481,8 +510,12 @@ impl AgentRunner {
                 .await
             {
                 Ok(ClientToolResult { ok: true, output }) => ToolOutcome::ok(output),
-                Ok(ClientToolResult { ok: false, output }) => ToolOutcome::err(output),
-                Err(e) => ToolOutcome::err(format!("宿主脚本执行失败（{code:?}）：{e}")),
+                Ok(ClientToolResult { ok: false, output }) => {
+                    ToolOutcome::err(with_host_tool_hint(output))
+                }
+                Err(e) => ToolOutcome::err(with_host_tool_hint(format!(
+                    "宿主脚本执行失败（{code:?}）：{e}"
+                ))),
             };
         }
 
@@ -538,6 +571,11 @@ impl AgentRunner {
         params: &TurnParams,
         settings: &Settings,
     ) -> String {
+        let host_kind = params
+            .context
+            .as_ref()
+            .and_then(|c| c.host_kind.clone())
+            .unwrap_or_else(|| "unknown".into());
         let mut prompt = String::new();
         prompt.push_str(
             "你是运行在用户办公软件里的 AI 助手（OffiX，本地优先）。\n\
@@ -547,15 +585,15 @@ impl AgentRunner {
              3. 需要宿主对象模型能力（选区、批注、修订、表格单元格）时，调用 host_jsa_exec，代码严格使用 ES5 语法。\n\
              4. 文件操作限制在工作区内；不要读取无关文件。\n\
              5. 涉及多步任务时用 todo_write 维护清单。\n\
-             6. 回答使用与用户相同的语言（默认简体中文），简洁、具体。\n",
+             6. 回答使用与用户相同的语言（默认简体中文），简洁、具体。\n\
+             7. 只输出最终结论或结果：不要向用户叙述尝试、试错、备选方案或操作过程（如“我先…”“我改用另一条路…”），过程状态由界面统一展示。\n\
+             8. 不要在回复中输出工具名、参数、脚本源码、内部推理或调试信息。\n\
+             9. host_jsa_exec 读取表格必须整块批量：一次用 Range(\"A1:D278\").Value2 取值后在 JS 内处理，禁止逐行/逐格循环调用 Range、Cells、Text、NumberFormat（每次访问都是宿主往返，会超时）。Range.Text 在多格区域可能返回 null，不要按二维数组索引；需要显示文本优先用 Value2 和 NumberFormat 自行判断。ws.Cells 是集合，用 ws.Cells.Item(r,c)，不要写成 ws.Cells(r,c)。\n\
+             10. 同一段读取脚本报错或超时后不要原样重试，也不要反复从头读取同一列：改为一次性整块读取更小/精确范围，并在脚本内完成计算后返回精简结果。\n",
         );
         prompt.push_str(&format!(
             "\n当前宿主：{}；权限模式：{}。\n",
-            params
-                .context
-                .as_ref()
-                .and_then(|c| c.host_kind.clone())
-                .unwrap_or_else(|| "unknown".into()),
+            host_kind,
             ctx.permission.as_str()
         ));
         if let Some(context) = &params.context {
@@ -568,6 +606,15 @@ impl AgentRunner {
             }
             if let Some(sheet) = &context.active_sheet {
                 prompt.push_str(&format!("- 当前工作表：{sheet}\n"));
+            }
+            if !context.sheet_names.is_empty() {
+                prompt.push_str(&format!("- 工作表列表：{}\n", context.sheet_names.join("、")));
+            }
+            if let Some(used) = &context.used_range {
+                prompt.push_str(&format!(
+                    "- 当前工作表已用区域：起始第{}行第{}列，共{}行×{}列\n",
+                    used.row, used.column, used.rows, used.columns
+                ));
             }
             if let Some(idx) = context.slide_index {
                 prompt.push_str(&format!("- 当前幻灯片：{}\n", idx + 1));
@@ -584,32 +631,32 @@ impl AgentRunner {
                 ));
             }
         }
-        let skills = self
-            .core
-            .skills
-            .prompt_section(&ctx.activated_skills.lock().clone());
+        let activated = ctx.activated_skills.lock().clone();
+        let skills = self.core.skills.prompt_section(&activated);
         if !skills.is_empty() {
             prompt.push_str("\n## 已激活技能\n");
             prompt.push_str(&skills);
         }
-        let available = self
+        // Auto-inject enabled skills matching the current host so the model
+        // follows the host-specific notes without needing an extra round-trip.
+        let host_skills = self
             .core
             .skills
             .load_all()
             .into_iter()
-            .filter(|s| s.enabled)
-            .map(|s| {
-                format!(
-                    "- {}: {}",
-                    s.meta.name,
-                    s.meta.summary.clone().unwrap_or(s.meta.description)
-                )
-            })
+            .filter(|s| s.enabled && s.meta.applies_to_host(&host_kind))
+            .filter(|s| !activated.iter().any(|n| n == &s.meta.name))
             .collect::<Vec<_>>();
-        if !available.is_empty() {
-            prompt.push_str("\n## 可用技能（需要时用 activate_skill 激活）\n");
-            prompt.push_str(&available.join("\n"));
-            prompt.push('\n');
+        if !host_skills.is_empty() {
+            prompt.push_str("\n## 当前宿主技能参考（自动加载，按此执行）\n");
+            for s in host_skills {
+                prompt.push_str(&format!(
+                    "### {}\n{}\n\n{}\n\n",
+                    s.meta.display_name.clone().unwrap_or_else(|| s.meta.name.clone()),
+                    s.meta.description,
+                    s.body.trim()
+                ));
+            }
         }
         if ctx.policy.local_only {
             prompt.push_str("\n注意：当前处于 local-only 模式，禁止访问外部网络。\n");

@@ -42,7 +42,13 @@
     </section>
 
     <section id="view-skills" class="view">
-      <p class="hint">技能是 <code>SKILL.md</code> 包，放在数据目录 <code>skills/</code> 下。技能只在被激活时进入上下文。</p>
+      <p class="hint">当前宿主：<strong id="skills-host">…</strong>。仅显示适用于当前宿主的技能；<strong>已启用</strong>的技能会自动加载到当前宿主的对话上下文中，<strong>已停用</strong>的技能不会加载。</p>
+      <div class="skills-toolbar">
+        <input id="skill-file" type="file" accept=".md,.zip,.skill,text/markdown,application/zip" />
+        <button id="skill-upload-btn" class="primary">上传安装</button>
+      </div>
+      <p id="skill-upload-msg" class="muted">支持上传 SKILL.md 文件，或包含 SKILL.md 的 .zip 技能包。</p>
+      <div id="skills-summary" class="muted"></div>
       <div id="skills" class="skills"></div>
     </section>
 
@@ -58,7 +64,7 @@
   </main>
 
   <script src="/offix-wps/assets/agent-client.js"></script>
-  <script src="/offix-wps/assets/host-wps.js"></script>
-  <script src="/offix-wps/assets/ui.js"></script>
+  <script src="/offix-wps/assets/host-wps.js?v=3"></script>
+  <script src="/offix-wps/assets/ui.js?v=8"></script>
 </body>
 </html>

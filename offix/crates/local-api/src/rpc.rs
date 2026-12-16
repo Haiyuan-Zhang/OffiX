@@ -74,11 +74,20 @@ pub async fn dispatch(state: Arc<AppState>, method: &str, params: Value) -> Resu
         "model/custom/probe" => model_probe(state, params).await,
         "model/custom/health" => model_health(state, params).await,
         "skill/catalog" => Ok(Outcome::Json(serde_json::to_value(
-            state.core.skills.catalog(),
+            state
+                .core
+                .skills
+                .catalog_for_host(
+                    params
+                        .get("host_kind")
+                        .or_else(|| params.get("host"))
+                        .and_then(|v| v.as_str()),
+                ),
         )
         .unwrap_or(json!({"skills": []})))),
         "skill/preview" => skill_preview(state, params).await,
         "skill/import" => skill_import(state, params).await,
+        "skill/upload" => skill_upload(state, params).await,
         "skill/delete" => skill_delete(state, params).await,
         "skill/toggle" => skill_toggle(state, params).await,
         "tools/list" => Ok(Outcome::Json(json!({
@@ -525,6 +534,28 @@ async fn skill_import(state: Arc<AppState>, params: Value) -> Result<Outcome, Rp
         .core
         .skills
         .import(std::path::Path::new(&path), display_name, name, replace)
+        .map_err(|e| RpcError::invalid(e.to_string()))?;
+    Ok(Outcome::Json(json!({ "imported": true, "skill": meta })))
+}
+
+async fn skill_upload(state: Arc<AppState>, params: Value) -> Result<Outcome, RpcError> {
+    let filename = param_str(&params, "filename")?;
+    let content = params
+        .get("content_base64")
+        .or_else(|| params.get("content"))
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| RpcError::invalid("missing `content_base64`"))?
+        .to_string();
+    let display_name = params
+        .get("display_name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let name = params.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let replace = params.get("replace").and_then(|v| v.as_bool()).unwrap_or(false);
+    let meta = state
+        .core
+        .skills
+        .import_upload(&filename, &content, display_name, name, replace)
         .map_err(|e| RpcError::invalid(e.to_string()))?;
     Ok(Outcome::Json(json!({ "imported": true, "skill": meta })))
 }

@@ -63,7 +63,15 @@ main { flex: 1; min-height: 0; display: flex; }
 .tool-out { margin: 4px 0 0; max-height: 160px; overflow: auto; white-space: pre-wrap; color: #374151; }
 .thought { font-size: 12px; color: var(--muted); white-space: pre-wrap; border-left: 2px solid var(--line); padding-left: 8px; }
 .plan { border: 1px solid #c7d7ff; background: #f5f8ff; border-radius: 10px; padding: 10px; }
+.plan-head { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+.plan-arrow { width: 14px; color: var(--muted); font-size: 12px; flex: 0 0 auto; }
 .plan-title { font-weight: 600; color: var(--primary); }
+.plan-status { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; }
+.plan-status.ok { color: var(--ok); }
+.plan-status.bad { color: var(--bad); }
+.plan-body { margin-top: 4px; }
+.plan.collapsed { padding: 8px 10px; }
+.plan.collapsed .plan-body { display: none; }
 .plan-summary { margin: 4px 0; }
 .plan-lines { margin: 4px 0 6px 18px; padding: 0; }
 .plan-warn { color: var(--warn); font-size: 12px; }
@@ -98,6 +106,11 @@ button:disabled { opacity: .55; cursor: default; }
 .tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #eef1f5; color: var(--muted); }
 .tag.on { background: #e9f7ef; color: var(--ok); }
 .tag.off { background: #fdecec; color: var(--bad); }
+.skills-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.skills-toolbar input[type="file"] { flex: 1 1 160px; width: auto; padding: 4px; font-size: 12px; }
+.skill-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 2px; }
+.skill-actions { display: flex; gap: 6px; margin-top: 6px; }
+.skill-state-line { margin-top: 4px; }
 .muted { color: var(--muted); font-size: 12px; }
 .ok-text { color: var(--ok); font-size: 12px; }
 .bad-text { color: var(--bad); font-size: 12px; }

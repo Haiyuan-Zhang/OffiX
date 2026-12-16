@@ -16,6 +16,7 @@ DATA_ROOT="${HOME}/.offix/local"
 UNREGISTER=0
 PLUGIN_NAME="offix"
 PLUGIN_ET_NAME="offix-et"
+PLUGIN_WPP_NAME="offix-wpp"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -64,14 +65,15 @@ fi
 
 BASE="http://127.0.0.1:${PORT}/offix-wps"
 PLUGIN_URL="${BASE}/pages/plugin/"
-ET_URL="${BASE}/pages/plugin/"
+ET_URL="${BASE}/pages/plugin-et/"
+WPP_URL="${BASE}/pages/plugin-wpp/"
 
 if [ "$UNREGISTER" = 1 ]; then
-  python3 - "$PUBLISH_XML" "$PLUGIN_NAME" "$PLUGIN_ET_NAME" <<'PY'
+  python3 - "$PUBLISH_XML" "$PLUGIN_NAME" "$PLUGIN_ET_NAME" "$PLUGIN_WPP_NAME" <<'PY'
 import sys, re
-path, name, et = sys.argv[1], sys.argv[2], sys.argv[3]
+path, names = sys.argv[1], sys.argv[2:]
 text = open(path, encoding="utf-8").read()
-for n in (name, et):
+for n in names:
     text = re.sub(r'\s*<jspluginonline[^>]*name="%s"[^>]*/>' % re.escape(n), '', text)
 open(path, "w", encoding="utf-8").write(text)
 print("已移除 WPS 插件条目")
@@ -79,17 +81,24 @@ PY
   exit 0
 fi
 
-python3 - "$PUBLISH_XML" "$PLUGIN_NAME" "$PLUGIN_URL" <<'PY'
+python3 - "$PUBLISH_XML" "$PLUGIN_NAME" "$PLUGIN_URL" "$PLUGIN_ET_NAME" "$ET_URL" "$PLUGIN_WPP_NAME" "$WPP_URL" <<'PY'
 import sys, re
-path, name, url = sys.argv[1], sys.argv[2], sys.argv[3]
+path = sys.argv[1]
+pairs = [(sys.argv[i], sys.argv[i + 1]) for i in range(2, len(sys.argv), 2)]
 text = open(path, encoding="utf-8").read()
-entry = f'  <jspluginonline name="{name}" type="wps" url="{url}" enable="enable" install="null"/>'
-if re.search(r'<jspluginonline[^>]*name="%s"' % re.escape(name), text):
-    text = re.sub(r'<jspluginonline[^>]*name="%s"[^>]*/>' % re.escape(name), entry.strip(), text)
-else:
-    text = text.replace("</jsplugins>", entry + "\n</jsplugins>")
+for name, url in pairs:
+    typ = "wps" if name == "offix" else ("et" if name.endswith("-et") else "wpp")
+    entry = f'  <jspluginonline name="{name}" type="{typ}" url="{url}" enable="enable" install="null"/>'
+    m = re.search(r'<jspluginonline[^>]*name="%s"[^>]*/>' % re.escape(name), text)
+    if m:
+        # 已存在同 URL 条目（WPS 可能已改写属性并完成信任确认）：保持原样，避免再次弹窗
+        if ('url="%s"' % url) in m.group(0):
+            continue
+        text = text[:m.start()] + entry.strip() + text[m.end():]
+    else:
+        text = text.replace("</jsplugins>", entry + "\n</jsplugins>")
+    print(f"已注册 WPS 插件：{name} -> {url}")
 open(path, "w", encoding="utf-8").write(text)
-print(f"已注册 WPS 插件：{name} -> {url}")
 PY
 
 echo "publish.xml: $PUBLISH_XML"

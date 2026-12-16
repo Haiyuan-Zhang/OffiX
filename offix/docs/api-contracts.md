@@ -65,9 +65,10 @@ data: {"jsonrpc":"2.0","id":1,"result":{"turn_id":"...","stop_reason":"stop","it
 
 | 方法 | 说明 |
 |---|---|
-| `skill/catalog` | `{skills:[{name,description,display_name,summary,required_tools,terminals,source,path}], collisions}` |
+| `skill/catalog` | `host_kind?` → `{skills:[{name,description,display_name,summary,required_tools,terminals,source,path}], collisions}`，传入宿主时只返回适用技能 |
 | `skill/preview` | `path` → 解析 SKILL.md 但不安装 |
 | `skill/import` | `path, display_name?, name?, replace?` |
+| `skill/upload` | `filename, content_base64, display_name?, name?, replace?`（支持 SKILL.md 或 .zip 技能包） |
 | `skill/delete` | `name` |
 | `skill/toggle` | `name, enabled` |
 | `tools/list` | 已注册工具名与描述 |

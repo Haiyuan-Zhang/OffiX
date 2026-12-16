@@ -63,6 +63,9 @@ chmod 0755 "$STAGE/bin/offix-agent"
 
 cp install.sh uninstall.sh VERSION "$STAGE/"
 cp "$README_SRC" "$STAGE/README.md"
+LICENSE_SRC="${ROOT}/LICENSE"
+[ -f "$LICENSE_SRC" ] || LICENSE_SRC="${ROOT}/../LICENSE"
+[ -f "$LICENSE_SRC" ] && cp "$LICENSE_SRC" "$STAGE/LICENSE"
 chmod 0755 "$STAGE/install.sh" "$STAGE/uninstall.sh"
 
 cp -R addins "$STAGE/addins"

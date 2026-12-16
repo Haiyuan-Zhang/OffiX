@@ -55,6 +55,13 @@ try {
   Copy-Item $bin (Join-Path $stage "bin\offix-agent.exe")
   Copy-Item install.ps1, uninstall.ps1, VERSION $stage
   Copy-Item $readme (Join-Path $stage "README.md")
+  $license = Join-Path $root "LICENSE"
+  if (-not (Test-Path $license)) {
+    $license = Join-Path (Split-Path -Parent $root) "LICENSE"
+  }
+  if (Test-Path $license) {
+    Copy-Item $license (Join-Path $stage "LICENSE")
+  }
   Copy-Item -Recurse addins (Join-Path $stage "addins")
   Copy-Item -Recurse docs (Join-Path $stage "docs")
   Copy-Item -Recurse (Join-Path "skills" "*") (Join-Path $stage "skills")

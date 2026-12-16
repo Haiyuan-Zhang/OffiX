@@ -39,10 +39,8 @@ impl Core {
         }
         diagnostics::init(&paths.logs_dir(), &gateway.logging)?;
 
-        let credentials = credential_store::CredentialStore::new(paths.credentials_dir())?;
         let providers = Arc::new(ProviderStore::load(
             paths.providers_json(),
-            credentials,
             paths.settings_json(),
             gateway.clone(),
         )?);
@@ -67,6 +65,7 @@ impl Core {
                     }],
                     default_model: Some("mock-1".into()),
                     api_key_ref: None,
+                    api_key: None,
                     headers: Default::default(),
                     timeout_secs: 5,
                     enabled: true,

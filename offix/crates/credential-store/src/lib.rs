@@ -1,10 +1,9 @@
-//! API-key / secret storage.
+//! Local secret storage.
 //!
-//! Preferred backend is the OS keychain (macOS Keychain, Windows Credential
-//! Manager, Secret Service on Linux). When no keychain is reachable (headless
-//! CI, container, locked keychain) we fall back to an AES-GCM encrypted file
-//! with a 0600 key file in the agent data directory. Plain-text keys are never
-//! written to config files or logs.
+//! Secrets are stored in an AES-GCM encrypted file with a 0600 key file in the
+//! agent data directory. The OS keychain is deliberately not used so the agent
+//! never prompts for system credential access. Plain-text keys are never
+//! written to logs.
 
 use aes_gcm::aead::{Aead, KeyInit, OsRng};
 use aes_gcm::{AeadCore, Aes256Gcm, Key, Nonce};
@@ -17,13 +16,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-const SERVICE: &str = "offix-agent";
-
 /// Where a secret was stored, for diagnostics only (never the value).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Backend {
-    Keychain,
     EncryptedFile,
 }
 
@@ -35,9 +31,7 @@ pub struct SecretInfo {
 
 pub struct CredentialStore {
     dir: PathBuf,
-    /// Fallback cache so we do not hit the keychain for every request.
     cache: Mutex<BTreeMap<String, String>>,
-    prefer_keychain: bool,
 }
 
 impl CredentialStore {
@@ -47,15 +41,12 @@ impl CredentialStore {
         Ok(Self {
             dir,
             cache: Mutex::new(BTreeMap::new()),
-            prefer_keychain: true,
         })
     }
 
-    /// Used by tests to exercise the encrypted-file path deterministically.
-    pub fn with_backend(dir: impl AsRef<Path>, backend: Backend) -> Result<Self> {
-        let mut store = Self::new(dir)?;
-        store.prefer_keychain = backend == Backend::Keychain;
-        Ok(store)
+    /// Kept for API compatibility; only the encrypted-file backend exists.
+    pub fn with_backend(dir: impl AsRef<Path>, _backend: Backend) -> Result<Self> {
+        Self::new(dir)
     }
 
     pub fn dir(&self) -> &Path {
@@ -63,10 +54,6 @@ impl CredentialStore {
     }
 
     pub fn set(&self, name: &str, value: &str) -> Result<Backend> {
-        if self.prefer_keychain && self.keychain_set(name, value).is_ok() {
-            self.cache.lock().unwrap().insert(name.to_string(), value.to_string());
-            return Ok(Backend::Keychain);
-        }
         self.file_set(name, value)?;
         self.cache.lock().unwrap().insert(name.to_string(), value.to_string());
         Ok(Backend::EncryptedFile)
@@ -75,12 +62,6 @@ impl CredentialStore {
     pub fn get(&self, name: &str) -> Result<Option<String>> {
         if let Some(v) = self.cache.lock().unwrap().get(name) {
             return Ok(Some(v.clone()));
-        }
-        if self.prefer_keychain {
-            if let Ok(Some(v)) = self.keychain_get(name) {
-                self.cache.lock().unwrap().insert(name.to_string(), v.clone());
-                return Ok(Some(v));
-            }
         }
         let v = self.file_get(name)?;
         if let Some(v) = &v {
@@ -91,7 +72,6 @@ impl CredentialStore {
 
     pub fn delete(&self, name: &str) -> Result<()> {
         self.cache.lock().unwrap().remove(name);
-        let _ = self.keychain_delete(name);
         self.file_delete(name)
     }
 
@@ -106,54 +86,7 @@ impl CredentialStore {
                 },
             );
         }
-        if let Ok(names) = self.keychain_list() {
-            for name in names {
-                out.insert(
-                    name.clone(),
-                    SecretInfo {
-                        name,
-                        backend: Backend::Keychain,
-                    },
-                );
-            }
-        }
         Ok(out.into_values().collect())
-    }
-
-    // ---- keychain backend -------------------------------------------------
-
-    fn keychain_entry(name: &str) -> Result<keyring::Entry> {
-        keyring::Entry::new(SERVICE, name).map_err(|e| anyhow!("keyring unavailable: {e}"))
-    }
-
-    fn keychain_set(&self, name: &str, value: &str) -> Result<()> {
-        Self::keychain_entry(name)?
-            .set_password(value)
-            .map_err(|e| anyhow!("keyring set failed: {e}"))
-    }
-
-    fn keychain_get(&self, name: &str) -> Result<Option<String>> {
-        match Self::keychain_entry(name)?.get_password() {
-            Ok(v) => Ok(Some(v)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(anyhow!("keyring get failed: {e}")),
-        }
-    }
-
-    fn keychain_delete(&self, name: &str) -> Result<()> {
-        match Self::keychain_entry(name)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(anyhow!("keyring delete failed: {e}")),
-        }
-    }
-
-    fn keychain_list(&self) -> Result<Vec<String>> {
-        // keyring has no portable enumeration API; we keep our own index file.
-        Ok(self
-            .read_index()?
-            .into_iter()
-            .filter(|n| self.keychain_get(n).ok().flatten().is_some())
-            .collect())
     }
 
     // ---- encrypted file backend -------------------------------------------

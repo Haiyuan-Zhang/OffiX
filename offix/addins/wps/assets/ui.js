@@ -341,10 +341,36 @@
       head.appendChild(el("strong", null, p.name));
       head.appendChild(el("span", "tag", p.kind));
       head.appendChild(el("span", "tag " + (p.enabled ? "on" : "off"), p.enabled ? "启用" : "停用"));
-      if (p.has_api_key) head.appendChild(el("span", "tag on", "已配置密钥"));
+      if (p.kind !== "mock") {
+        head.appendChild(el("span", "tag " + (p.has_api_key ? "on" : "off"),
+          p.has_api_key ? "已配置密钥" : "未配置密钥"));
+      }
       card.appendChild(head);
       card.appendChild(el("div", "muted", p.base_url));
       card.appendChild(el("div", "muted", (p.models || []).map((m) => m.id).join(", ") || "未声明模型"));
+      if (p.kind !== "mock") {
+        const keyRow = el("div", "row");
+        const keyInput = el("input");
+        keyInput.type = "password";
+        keyInput.placeholder = p.has_api_key ? "更新 API Key（保存到本地配置文件）" : "输入 API Key（保存到本地配置文件）";
+        const keyBtn = el("button", "ghost", "保存密钥");
+        keyBtn.onclick = async () => {
+          const val = keyInput.value.trim();
+          if (!val) return alert("请填写 API Key");
+          keyBtn.disabled = true;
+          try {
+            await C.call("model/custom/update", { id: p.id, api_key: val });
+            keyInput.value = "";
+            loadProviders();
+          } catch (e) {
+            alert("保存失败：" + String(e));
+            keyBtn.disabled = false;
+          }
+        };
+        keyRow.appendChild(keyInput);
+        keyRow.appendChild(keyBtn);
+        card.appendChild(keyRow);
+      }
       const actions = el("div", "row");
       const use = el("button", "ghost", "设为当前");
       use.onclick = async () => {
@@ -384,7 +410,7 @@
       '<div class="row"><input id="p-name" placeholder="名称，如 DeepSeek"/></div>' +
       '<div class="row"><select id="p-kind"><option value="openai">OpenAI 兼容</option><option value="ollama">Ollama</option><option value="mock">本地模拟</option></select></div>' +
       '<div class="row"><input id="p-url" placeholder="Base URL，如 https://api.deepseek.com/v1"/></div>' +
-      '<div class="row"><input id="p-key" type="password" placeholder="API Key（存入系统凭据库）"/></div>' +
+      '<div class="row"><input id="p-key" type="password" placeholder="API Key（保存到本地配置文件）"/></div>' +
       '<div class="row"><input id="p-models" placeholder="模型，逗号分隔，如 deepseek-chat"/></div>';
     const add = el("button", "primary", "添加模型服务");
     add.onclick = async () => {

@@ -725,6 +725,7 @@ fn provider_from_params(params: &Value) -> Result<model_router::ProviderConfig, 
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
         api_key_ref: None,
+        api_key: None,
         headers: params
             .get("headers")
             .and_then(|v| serde_json::from_value(v.clone()).ok())

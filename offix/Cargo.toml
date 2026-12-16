@@ -47,6 +47,5 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 quick-xml = "0.38"
 aes-gcm = "0.10"
 zeroize = "1"
-keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 percent-encoding = "2"
 mime_guess = "2"

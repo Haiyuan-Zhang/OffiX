@@ -1,5 +1,6 @@
-//! Provider registry: non-secret configuration on disk, secrets in the
-//! credential store, plus the egress check before any request leaves the box.
+//! Provider registry: configuration and API keys live in the local
+//! providers.json file (0600, no OS keychain), plus the egress check before any
+//! request leaves the box.
 
 use crate::config::{GatewayConfig, Settings};
 use crate::privacy_policy::EgressDecision;
@@ -18,7 +19,6 @@ pub struct ProviderView {
 pub struct ProviderStore {
     path: PathBuf,
     providers: RwLock<Vec<ProviderConfig>>,
-    credentials: credential_store::CredentialStore,
     settings: RwLock<Settings>,
     settings_path: PathBuf,
     gateway: RwLock<GatewayConfig>,
@@ -27,7 +27,6 @@ pub struct ProviderStore {
 impl ProviderStore {
     pub fn load(
         path: PathBuf,
-        credentials: credential_store::CredentialStore,
         settings_path: PathBuf,
         gateway: GatewayConfig,
     ) -> Result<Self> {
@@ -44,7 +43,6 @@ impl ProviderStore {
         Ok(Self {
             path,
             providers: RwLock::new(providers),
-            credentials,
             settings: RwLock::new(settings),
             settings_path,
             gateway: RwLock::new(gateway),
@@ -57,10 +55,6 @@ impl ProviderStore {
 
     pub fn set_gateway(&self, gateway: GatewayConfig) {
         *self.gateway.write() = gateway;
-    }
-
-    pub fn credentials(&self) -> &credential_store::CredentialStore {
-        &self.credentials
     }
 
     pub fn settings(&self) -> Settings {
@@ -77,6 +71,11 @@ impl ProviderStore {
         let providers = self.providers.read().clone();
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, serde_json::to_string_pretty(&providers)?)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
         std::fs::rename(tmp, &self.path)?;
         Ok(())
     }
@@ -99,19 +98,11 @@ impl ProviderStore {
         self.providers.read().iter().find(|p| p.id == id).cloned()
     }
 
-    fn key_ref(config: &ProviderConfig) -> String {
-        config
-            .api_key_ref
-            .clone()
-            .unwrap_or_else(|| format!("{}.api_key", config.id))
-    }
-
     fn has_key(&self, config: &ProviderConfig) -> bool {
-        self.credentials
-            .get(&Self::key_ref(config))
-            .ok()
-            .flatten()
-            .map(|k| !k.is_empty())
+        config
+            .api_key
+            .as_deref()
+            .map(|k| !k.trim().is_empty())
             .unwrap_or(false)
     }
 
@@ -127,7 +118,7 @@ impl ProviderStore {
         }
         validate_base_url(&config)?;
         if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
-            self.credentials.set(&Self::key_ref(&config), key.trim())?;
+            config.api_key = Some(key.trim().to_string());
         }
         self.providers.write().push(config.clone());
         self.persist()?;
@@ -142,20 +133,19 @@ impl ProviderStore {
         clear_key: bool,
     ) -> Result<ProviderConfig> {
         validate_base_url(&patch)?;
+        if clear_key {
+            patch.api_key = None;
+        } else if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
+            patch.api_key = Some(key.trim().to_string());
+        }
+        patch.id = id.to_string();
         {
             let mut guard = self.providers.write();
             let slot = guard
                 .iter_mut()
                 .find(|p| p.id == id)
                 .ok_or_else(|| anyhow!("provider {id} not found"))?;
-            patch.id = id.to_string();
             *slot = patch.clone();
-        }
-        let key_ref = Self::key_ref(&patch);
-        if clear_key {
-            self.credentials.delete(&key_ref)?;
-        } else if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
-            self.credentials.set(&key_ref, key.trim())?;
         }
         self.persist()?;
         Ok(patch)
@@ -171,7 +161,6 @@ impl ProviderStore {
         if !removed {
             return Err(anyhow!("provider {id} not found"));
         }
-        let _ = self.credentials.delete(&format!("{id}.api_key"));
         self.persist()?;
         Ok(())
     }
@@ -218,7 +207,7 @@ impl ProviderStore {
         let key = if config.kind == ProviderKind::Mock {
             None
         } else {
-            self.credentials.get(&Self::key_ref(&config))?
+            config.api_key.clone().filter(|k| !k.trim().is_empty())
         };
         model_router::build(&config, key)
     }
@@ -322,6 +311,7 @@ pub async fn probe_endpoint(
         models: vec![],
         default_model: None,
         api_key_ref: None,
+        api_key: None,
         headers: Default::default(),
         timeout_secs: 15,
         enabled: true,

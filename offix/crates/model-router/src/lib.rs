@@ -49,8 +49,8 @@ fn default_true() -> bool {
     true
 }
 
-/// Non-secret provider configuration. API keys live in the credential store
-/// under `api_key_ref`.
+/// Provider configuration. API keys live in the local providers.json file
+/// (`api_key`); the optional `api_key_ref` is kept for config compatibility.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderConfig {
     pub id: String,
@@ -63,6 +63,9 @@ pub struct ProviderConfig {
     pub default_model: Option<String>,
     #[serde(default)]
     pub api_key_ref: Option<String>,
+    /// API key stored locally in providers.json (no OS keychain).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<String>,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
     #[serde(default = "default_timeout")]
@@ -943,6 +946,7 @@ mod tests {
             models: vec![],
             default_model: Some("mock-1".into()),
             api_key_ref: None,
+            api_key: None,
             headers: BTreeMap::new(),
             timeout_secs: 5,
             enabled: true,

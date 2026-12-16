@@ -48,6 +48,6 @@
 | 场景 | 影响 |
 |---|---|
 | 从 ref 版本升级 | 需重新注册插件（端口/名字不同）；历史 `auth.json` 无效但不影响启动 |
-| 已有云端模型配置 | 需在「模型」页重新添加 Provider 与 API Key（Key 只存本机凭据库） |
+| 已有云端模型配置 | 需在「模型」页重新添加 Provider 与 API Key（Key 只存本地配置文件 `providers.json`） |
 | 云端技能/模板 | 不再同步；可把 `SKILL.md` 包放进 `agent/skills/` 使用 |
 | 遥测 | 完全关闭；诊断信息只存在本地 `agent/logs` 与 `agent/audit` |

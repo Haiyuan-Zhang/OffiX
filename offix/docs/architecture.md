@@ -19,7 +19,7 @@
 │             ClientToolBroker（宿主工具与权限确认的往返）                    │
 │             TaskEngine（状态机 + 取消）/ AuditLog / PrivacyPolicy            │
 │  model-router: OpenAI 兼容 | Ollama | Mock                                  │
-│  credential-store: 钥匙串 → AES-GCM 文件兜底                                │
+│  credential-store: 仅本地 AES-GCM 加密文件（不访问系统钥匙串）               │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -59,8 +59,8 @@
 
 ## 5. 凭据与隐私
 
-- API Key 只进 `CredentialStore`：优先 OS 钥匙串（macOS Keychain / Windows Credential Manager / Secret Service），不可用时写 `credentials.enc`（AES-256-GCM，密钥文件 0600）。
-- 配置与日志只出现 `api_key_ref`（如 `deepseek.api_key`），不出现明文。
+- 模型 API Key 直接保存在本地配置文件 `~/.offix/local/agent/providers.json`（`api_key` 字段，Unix 下权限 0600），不访问 macOS Keychain / Windows 凭据管理器等系统钥匙串，因此不会弹出系统授权框。
+- API 返回与日志中只出现 `has_api_key` 布尔值，不返回明文密钥。
 - `local-only` 在 `ProviderStore::build_provider` 阶段检查 egress，公网 host 直接拒绝。
 - 日志只记录方法名、耗时、错误码；正文与单元格内容不入日志，`redact_secrets` 兜底。
 

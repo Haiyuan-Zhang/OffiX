@@ -63,5 +63,5 @@
 6. PowerPoint for Mac（PowerPointApi 1.3+）：读幻灯片文本 → 写回。
 7. Windows x64 / arm64：安装脚本、端口文件、WPS 注册、Office sideload。
 8. 断网 + 本地 Ollama：`local-only` 模式下完成一次总结。
-9. 密钥库不可用（无钥匙串环境）：自动降级到加密文件并可正常取用。
+9. 无钥匙串环境：API Key 直接存本地配置文件 `providers.json`，不依赖也不调用系统钥匙串。
 10. 多窗口同时打开不同文档：会话上下文不串。

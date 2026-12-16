@@ -37,7 +37,7 @@
     </section>
 
     <section id="view-models" class="view">
-      <p class="hint">模型服务完全在本机管理：API Key 存入系统凭据库，不会写入配置或日志。登录功能已移除，不需要账号。</p>
+      <p class="hint">模型服务完全在本机管理：API Key 保存在本地配置文件 <code>providers.json</code>（权限 0600），不访问系统钥匙串，也不写入日志。登录功能已移除，不需要账号。</p>
       <div id="providers" class="providers"></div>
     </section>
 
@@ -65,6 +65,6 @@
 
   <script src="/offix-wps/assets/agent-client.js"></script>
   <script src="/offix-wps/assets/host-wps.js?v=3"></script>
-  <script src="/offix-wps/assets/ui.js?v=8"></script>
+  <script src="/offix-wps/assets/ui.js?v=9"></script>
 </body>
 </html>

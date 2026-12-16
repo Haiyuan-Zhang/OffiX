@@ -55,6 +55,17 @@ mkdir -p "$PREFIX/bin" "$PREFIX/addins" "$ROOT/gateway" "$ROOT/agent"
 cp "$BIN_SRC" "$PREFIX/bin/offix-agent"
 chmod +x "$PREFIX/bin/offix-agent"
 
+# macOS：浏览器下载的包会带 com.apple.quarantine，直接启动会被 Gatekeeper 拦下
+# （提示「无法验证开发者」或「已损坏」）。安装时清掉隔离属性并补 ad-hoc 签名。
+if [ "$(uname -s)" = "Darwin" ]; then
+  xattr -d com.apple.quarantine "$BIN_SRC" 2>/dev/null || true
+  xattr -dr com.apple.quarantine "$PREFIX" 2>/dev/null || true
+  if command -v codesign >/dev/null 2>&1; then
+    codesign --force --sign - "$PREFIX/bin/offix-agent" >/dev/null 2>&1 || \
+      say "提示：ad-hoc 签名失败；若启动仍被拦截，执行 xattr -dr com.apple.quarantine \"$PREFIX\""
+  fi
+fi
+
 # Add-in bundle (served by the agent under /offix-wps/).
 rm -rf "$PREFIX/addins/wps"
 cp -R "$REPO_DIR/addins/wps" "$PREFIX/addins/wps"

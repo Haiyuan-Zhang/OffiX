@@ -41,8 +41,8 @@ OffiX-<版本>-windows-arm64.zip
 ### macOS
 
 ```bash
-tar xzf OffiX-0.1.0-macos-arm64.tar.gz
-cd OffiX-0.1.0-macos-arm64
+tar xzf OffiX-<版本>-macos-arm64.tar.gz
+cd OffiX-<版本>-macos-arm64
 bash install.sh                 # 安装 + 启动 + 注册 WPS 插件
 bash install.sh --no-start      # 只安装，稍后手动启动
 bash install.sh --port 25682    # 指定端口
@@ -50,11 +50,13 @@ bash install.sh --port 25682    # 指定端口
 
 安装位置：程序 `~/.local/share/offix`，数据 `~/.offix/local`。
 
+> macOS 会拦截从浏览器下载、未经签名的可执行文件。`install.sh` 安装时会自动清除隔离属性并做本地 ad-hoc 签名；如果之前已被拦截，先重跑 `bash install.sh` 即可。
+
 ### Windows
 
 ```powershell
-Expand-Archive OffiX-0.1.0-windows-x64.zip -DestinationPath .
-cd OffiX-0.1.0-windows-x64
+Expand-Archive OffiX-<版本>-windows-x64.zip -DestinationPath .
+cd OffiX-<版本>-windows-x64
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -200,6 +202,8 @@ permissions:
 | 模型不可用 | 「模型」页点「测试」查看错误；检查 Base URL、密钥、模型名；local-only 模式下公网地址会被拒绝 |
 | 文档写回失败 | 查看方案卡片里的错误；Office 的 PowerPoint 写回需要较新 API，可改用 WPS 或文件级处理 |
 | 端口冲突 | 用 `--port` 指定端口重装，或查看 `gateway.port` 实际端口 |
+| macOS 提示「无法验证开发者」或「已损坏」 | 重跑 `bash install.sh`；仍不行则手动 `xattr -dr com.apple.quarantine ~/.local/share/offix` 和 `codesign --force --sign - ~/.local/share/offix/bin/offix-agent` |
+| Windows SmartScreen 拦截 | 右键安装包「属性」勾选「解除锁定」，或 `Unblock-File .\install.ps1` |
 | 查看日志 | `~/.offix/local/agent/logs/`；任务窗格「诊断」页可直接看状态与日志末尾 |
 
 ## 安全与隐私

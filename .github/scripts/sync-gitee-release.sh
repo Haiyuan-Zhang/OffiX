@@ -16,9 +16,21 @@ DIST_DIR="${DIST_DIR:-dist}"
 GITEE_API="https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}"
 BODY="与 GitHub Release 同步：https://github.com/Haiyuan-Zhang/OffiX/releases/tag/${TAG}"
 
+# Gitee 在 Release 不存在时返回 HTTP 200 + 正文 null，不能只看 curl 的退出码。
+has_release_id() {
+  printf '%s' "$1" | python3 -c 'import json,sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("id") else 1)'
+}
+
 release_json=""
 for i in $(seq 1 20); do
-  if release_json=$(curl -fsS "${GITEE_API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}" 2>/dev/null); then
+  if resp=$(curl -fsS "${GITEE_API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}" 2>/dev/null) \
+    && has_release_id "$resp"; then
+    release_json="$resp"
     echo "Gitee Release ${TAG} 已存在"
     break
   fi
@@ -28,7 +40,7 @@ for i in $(seq 1 20); do
     -d "name=${TAG}" \
     -d "target_commitish=main" \
     -d "body=${BODY}" || true)
-  if printf '%s' "$resp" | grep -q '"id"'; then
+  if has_release_id "$resp"; then
     release_json="$resp"
     echo "已创建 Gitee Release ${TAG}"
     break

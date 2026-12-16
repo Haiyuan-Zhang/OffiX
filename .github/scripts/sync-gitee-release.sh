@@ -64,6 +64,16 @@ try:
 except Exception:
     pass' || true)
 
+upload_ok() {
+  python3 -c 'import json,sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("id") else 1)'
+}
+
+failed=""
 for f in "${DIST_DIR}"/*; do
   [ -f "$f" ] || continue
   name=$(basename "$f")
@@ -71,17 +81,32 @@ for f in "${DIST_DIR}"/*; do
     echo "跳过已存在的附件 ${name}"
     continue
   fi
-  code=$(curl -sS -o /tmp/gitee-attach.json -w '%{http_code}' -X POST \
-    "${GITEE_API}/releases/${release_id}/attach_files" \
-    -F "access_token=${GITEE_TOKEN}" \
-    -F "file=@${f}")
-  if [ "$code" = "200" ] || [ "$code" = "201" ]; then
-    echo "已上传 ${name}"
-  else
-    echo "::error::上传 ${name} 失败（HTTP ${code}）"
-    cat /tmp/gitee-attach.json || true
-    exit 1
+  ok=0
+  for attempt in 1 2 3; do
+    code=$(curl -sS -o /tmp/gitee-attach.json -w '%{http_code}' -X POST \
+      "${GITEE_API}/releases/${release_id}/attach_files" \
+      -F "access_token=${GITEE_TOKEN}" \
+      -F "file=@${f}")
+    # Gitee 上传失败时也可能返回 200 + 正文 null，必须看返回体。
+    if { [ "$code" = "200" ] || [ "$code" = "201" ]; } && upload_ok < /tmp/gitee-attach.json; then
+      echo "已上传 ${name}（第 ${attempt} 次尝试）"
+      ok=1
+      break
+    fi
+    echo "上传 ${name} 未成功（HTTP ${code}，第 ${attempt}/3 次），重试中"
+    sleep 3
+  done
+  if [ "$ok" != 1 ]; then
+    echo "::error::上传 ${name} 失败"
+    cat /tmp/gitee-attach.json 2>/dev/null || true
+    failed="$failed $name"
   fi
+  sleep 1
 done
+
+if [ -n "$failed" ]; then
+  echo "::error::以下附件未能上传：${failed}"
+  exit 1
+fi
 
 echo "Gitee Release 同步完成：https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases/tag/${TAG}"
